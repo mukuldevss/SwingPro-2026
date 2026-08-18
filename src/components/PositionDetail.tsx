@@ -18,7 +18,7 @@ const PositionDetail: FC<PositionDetailProps> = ({ position: p, onUpdate, onClos
   const [targetValue, setTargetValue] = useState(p.target?.toString() ?? '');
   const [closePriceInput, setClosePriceInput] = useState((p.lastPrice ?? p.entryPrice).toString());
   const [showCloseConfirm, setShowCloseConfirm] = useState(false);
-  const { fetchPrice, loading, sources } = useLTP();
+  const { fetchPrice, loading, errors } = useLTP();
 
   const ltp = p.lastPrice ?? p.entryPrice;
   const pnl = (ltp - p.entryPrice) * p.quantity;
@@ -31,7 +31,7 @@ const PositionDetail: FC<PositionDetailProps> = ({ position: p, onUpdate, onClos
   const hitTarget = p.status === 'open' && p.target && ltp >= p.target;
 
   const handleFetchLTP = async () => {
-    const price = await fetchPrice(p.symbol, p.exchange, ltp);
+    const price = await fetchPrice(p.symbol, p.exchange);
     if (price) onUpdate({ lastPrice: price });
   };
 
@@ -125,12 +125,7 @@ const PositionDetail: FC<PositionDetailProps> = ({ position: p, onUpdate, onClos
             </p>
           </div>
           <div className="text-right">
-            <div className="flex items-baseline gap-2 justify-end">
-              <p className="font-mono text-2xl font-semibold">₹{ltp.toFixed(2)}</p>
-              {sources[p.symbol] === 'simulated' && (
-                <span className="font-mono text-[10px] px-1 py-0.5" style={{ backgroundColor: 'var(--muted)', color: 'var(--muted-foreground)' }}>SIM</span>
-              )}
-            </div>
+            <p className="font-mono text-2xl font-semibold">₹{ltp.toFixed(2)}</p>
             <p className="text-xs mt-0.5" style={{ color: 'var(--muted-foreground)' }}>Last Traded Price</p>
             {p.status === 'open' && (
               <button
@@ -139,8 +134,13 @@ const PositionDetail: FC<PositionDetailProps> = ({ position: p, onUpdate, onClos
                 className="mt-1 text-xs font-medium px-3 py-1 border transition-colors"
                 style={{ borderColor: 'var(--primary)', color: 'var(--primary)' }}
               >
-                {loading[p.symbol] ? 'Fetching…' : '↺ Fetch LTP'}
+                {loading?.[p.symbol] ? 'Fetching…' : '↺ Fetch LTP'}
               </button>
+            )}
+            {errors?.[p.symbol] && (
+              <p className="text-[10px] mt-1 max-w-[180px] text-right leading-tight" style={{ color: 'var(--loss)' }}>
+                ✕ {errors[p.symbol]}
+              </p>
             )}
           </div>
         </div>

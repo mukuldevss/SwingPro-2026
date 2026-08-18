@@ -36,7 +36,7 @@ const AddPosition: FC<AddPositionProps> = ({ onAdd, onSuccess }) => {
   const [submitted, setSubmitted] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const suggestRef = useRef<HTMLDivElement>(null);
-  const { fetchPrice, prices, loading: ltpLoading } = useLTP();
+  const { fetchPrice, prices, errors: ltpErrors, loading: ltpLoading } = useLTP();
   const { results: suggestions, loading: searchLoading } = useSymbolSearch(symbol ? '' : query);
 
   // Open dropdown whenever fresh results arrive and query is still active
@@ -69,8 +69,7 @@ const AddPosition: FC<AddPositionProps> = ({ onAdd, onSuccess }) => {
 
   const handleFetchLTP = async () => {
     if (!symbol) return;
-    const base = parseFloat(entryPrice) || 1000;
-    const price = await fetchPrice(symbol, exchange, base);
+    const price = await fetchPrice(symbol, exchange);
     if (price) setEntryPrice(price.toFixed(2));
   };
 
@@ -243,7 +242,7 @@ const AddPosition: FC<AddPositionProps> = ({ onAdd, onSuccess }) => {
             <button
               type="button"
               onClick={handleFetchLTP}
-              disabled={!symbol || ltpLoading[symbol]}
+              disabled={!symbol || ltpLoading?.[symbol]}
               className="px-3 text-xs font-medium border whitespace-nowrap transition-colors"
               style={{
                 borderColor: 'var(--border)',
@@ -252,13 +251,17 @@ const AddPosition: FC<AddPositionProps> = ({ onAdd, onSuccess }) => {
               }}
               title="Fetch current market price"
             >
-              {ltpLoading[symbol] ? '…' : 'Fetch LTP'}
+              {ltpLoading?.[symbol] ? '…' : 'Fetch LTP'}
             </button>
           </div>
-          {prices[symbol] && (
-            <p className="text-xs mt-1 font-mono" style={{ color: 'var(--muted-foreground)' }}>
-              Simulated: ₹{prices[symbol].toFixed(2)}
-              <span className="ml-1 text-[10px] opacity-60">(live prices need paid API plan)</span>
+          {prices?.[symbol] && (
+            <p className="text-xs mt-1 font-mono" style={{ color: 'var(--profit)' }}>
+              LTP: ₹{prices[symbol].toFixed(2)}
+            </p>
+          )}
+          {ltpErrors?.[symbol] && (
+            <p className="text-xs mt-1 leading-tight" style={{ color: 'var(--loss)' }}>
+              ✕ {ltpErrors[symbol]}
             </p>
           )}
         </Field>

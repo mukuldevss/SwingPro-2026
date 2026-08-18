@@ -28,7 +28,7 @@ const Positions: FC<PositionsProps> = ({
   const [ltpEnabled, setLtpEnabled] = useState(false);
   const [closeModal, setCloseModal] = useState<{ id: string; symbol: string } | null>(null);
   const [closePrice, setClosePrice] = useState('');
-  const { fetchAllPrices, loading, sources } = useLTP();
+  const { fetchAllPrices, loading, errors } = useLTP();
 
   const filtered = positions
     .filter((p) => filter === 'all' || p.status === filter)
@@ -43,7 +43,7 @@ const Positions: FC<PositionsProps> = ({
   const handleFetchLTP = async () => {
     const symbols = positions
       .filter((p) => p.status === 'open')
-      .map((p) => ({ symbol: p.symbol, exchange: p.exchange, lastKnownPrice: p.lastPrice ?? p.entryPrice }));
+      .map((p) => ({ symbol: p.symbol, exchange: p.exchange }));
     const results = await fetchAllPrices(symbols);
     Object.entries(results).forEach(([symbol, price]) => {
       const pos = positions.find((p) => p.symbol === symbol);
@@ -62,7 +62,7 @@ const Positions: FC<PositionsProps> = ({
   };
 
   const openCount = positions.filter((p) => p.status === 'open').length;
-  const isFetching = Object.values(loading).some(Boolean);
+  const isFetching = Object.values(loading ?? {}).some(Boolean);
 
   return (
     <div>
@@ -215,11 +215,13 @@ const Positions: FC<PositionsProps> = ({
                         lastPrice={ltp}
                         target={p.target}
                       />
-                      {sources[p.symbol] === 'simulated' && (
-                        <div className="text-[9px] mt-0.5 font-mono" style={{ color: 'var(--muted-foreground)' }}>SIM</div>
-                      )}
-                      {loading[p.symbol] && (
+                      {loading?.[p.symbol] && (
                         <div className="text-[9px] mt-0.5" style={{ color: 'var(--muted-foreground)' }}>fetching…</div>
+                      )}
+                      {errors?.[p.symbol] && (
+                        <div className="text-[9px] mt-0.5 leading-tight" style={{ color: 'var(--loss)' }} title={errors[p.symbol]}>
+                          ✕ LTP unavailable
+                        </div>
                       )}
                     </td>
                     <td className="px-4 py-3">

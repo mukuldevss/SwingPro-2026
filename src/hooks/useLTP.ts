@@ -1,37 +1,34 @@
 import { useState, useCallback } from 'react';
 import type { Exchange } from '../types';
 
-// Twelve Data free plan does not include NSE/BSE price data.
-// We simulate realistic prices via a small random walk from the last known price.
-// To enable live data: upgrade Twelve Data plan, or swap fetchLive() below
-// for Alpha Vantage (25 req/day free — alphavantage.co).
-
-export type PriceSource = 'simulated' | 'live';
-
-interface PriceEntry {
-  price: number;
-  source: PriceSource;
-}
-
-function simulatePrice(base: number): number {
-  // ±0.8% random walk, biased slightly toward reversion
-  const pct = (Math.random() - 0.5) * 0.016;
-  return Math.max(0.01, parseFloat((base * (1 + pct)).toFixed(2)));
-}
+const API_KEY = '815cddaabdaf4e27b3cc9469d64d3353';
+const BASE = 'https://api.twelvedata.com';
 
 export function useLTP() {
   const [loading, setLoading] = useState<Record<string, boolean>>({});
-  const [entries, setEntries] = useState<Record<string, PriceEntry>>({});
+  const [prices, setPrices] = useState<Record<string, number>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const fetchPrice = useCallback(
-    async (symbol: string, _exchange: Exchange, lastKnownPrice: number): Promise<number | null> => {
+    async (symbol: string, exchange: Exchange): Promise<number | null> => {
+      const key = `${symbol}:${exchange}`;
       setLoading((prev) => ({ ...prev, [symbol]: true }));
       setErrors((prev) => ({ ...prev, [symbol]: '' }));
       try {
-        const price = simulatePrice(lastKnownPrice);
-        setEntries((prev) => ({ ...prev, [symbol]: { price, source: 'simulated' } }));
-        return price;
+        const res = await fetch(`${BASE}/price?symbol=${key}&apikey=${API_KEY}`);
+        const data = await res.json();
+        if (data.price) {
+          const price = parseFloat(data.price);
+          setPrices((prev) => ({ ...prev, [symbol]: price }));
+          return price;
+        }
+        const msg = data.message ?? 'Failed to fetch price';
+        setErrors((prev) => ({ ...prev, [symbol]: msg }));
+        return null;
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : 'Network error';
+        setErrors((prev) => ({ ...prev, [symbol]: msg }));
+        return null;
       } finally {
         setLoading((prev) => ({ ...prev, [symbol]: false }));
       }
@@ -41,34 +38,64 @@ export function useLTP() {
 
   const fetchAllPrices = useCallback(
     async (
-      symbols: Array<{ symbol: string; exchange: Exchange; lastKnownPrice: number }>
+      symbols: Array<{ symbol: string; exchange: Exchange }>
     ): Promise<Record<string, number>> => {
       if (symbols.length === 0) return {};
-      symbols.forEach(({ symbol }) =>
-        setLoading((prev) => ({ ...prev, [symbol]: true }))
-      );
-      const results: Record<string, number> = {};
-      symbols.forEach(({ symbol, lastKnownPrice }) => {
-        const price = simulatePrice(lastKnownPrice);
-        results[symbol] = price;
-        setEntries((prev) => ({ ...prev, [symbol]: { price, source: 'simulated' } }));
+
+      symbols.forEach(({ symbol }) => {
+        setLoading((prev) => ({ ...prev, [symbol]: true }));
+        setErrors((prev) => ({ ...prev, [symbol]: '' }));
       });
-      symbols.forEach(({ symbol }) =>
-        setLoading((prev) => ({ ...prev, [symbol]: false }))
-      );
-      return results;
+
+      const symbolParam = symbols.map(({ symbol, exchange }) => `${symbol}:${exchange}`).join(',');
+
+      try {
+        const res = await fetch(`${BASE}/price?symbol=${symbolParam}&apikey=${API_KEY}`);
+        const data = await res.json();
+        const results: Record<string, number> = {};
+
+        if (symbols.length === 1) {
+          // Single symbol — response is flat { price: "..." } or error object
+          const sym = symbols[0].symbol;
+          if (data.price) {
+            const price = parseFloat(data.price);
+            results[sym] = price;
+            setPrices((prev) => ({ ...prev, [sym]: price }));
+          } else {
+            setErrors((prev) => ({ ...prev, [sym]: data.message ?? 'Failed to fetch price' }));
+          }
+        } else {
+          // Batch — response keyed by "SYMBOL:EXCHANGE"
+          symbols.forEach(({ symbol, exchange }) => {
+            const entry = data[`${symbol}:${exchange}`];
+            if (entry?.price) {
+              const price = parseFloat(entry.price);
+              results[symbol] = price;
+              setPrices((prev) => ({ ...prev, [symbol]: price }));
+            } else {
+              setErrors((prev) => ({
+                ...prev,
+                [symbol]: entry?.message ?? 'No data returned',
+              }));
+            }
+          });
+        }
+
+        return results;
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : 'Network error';
+        symbols.forEach(({ symbol }) =>
+          setErrors((prev) => ({ ...prev, [symbol]: msg }))
+        );
+        return {};
+      } finally {
+        symbols.forEach(({ symbol }) =>
+          setLoading((prev) => ({ ...prev, [symbol]: false }))
+        );
+      }
     },
     []
   );
 
-  // Convenience: just the price numbers for backward compat
-  const prices: Record<string, number> = Object.fromEntries(
-    Object.entries(entries).map(([k, v]) => [k, v.price])
-  );
-
-  const sources: Record<string, PriceSource> = Object.fromEntries(
-    Object.entries(entries).map(([k, v]) => [k, v.source])
-  );
-
-  return { fetchPrice, fetchAllPrices, prices, sources, loading, errors };
+  return { fetchPrice, fetchAllPrices, prices, loading, errors };
 }
